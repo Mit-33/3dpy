@@ -1,6 +1,5 @@
 import math
 import time
-import clear
 
 WIDTH = 64
 HEIGHT = 24
@@ -12,8 +11,14 @@ transform:list[int] = [0,0,0]
 def line_empty(line):
     return all(item[0] == " " for item in line)
 
+def clear_line(n=1):
+	LINE_UP = '\033[1A'
+	LINE_CLEAR = '\x1b[2K'
+	for i in range(n):
+		print(LINE_UP, end=LINE_CLEAR)
+
 def clear_screen():
-    clear.clear_line(HEIGHT+2)
+    clear_line(HEIGHT+2)
     for line in screen:
         if not line_empty(line):
             line[:] = [(" ",1)]*WIDTH
