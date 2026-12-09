@@ -1,15 +1,23 @@
 import math
-import time
+import sys
+import os
 
-WIDTH = 64
-HEIGHT = 24
+from sympy import li
 
-screen: list[list[tuple[str, float]]] = [[(" ",1) for i in range(WIDTH)] for j in range(HEIGHT)]
+# sys.argv.append("--terminal")
 
-transform:list[int] = [0,0,0]
+WIDTH = 1024//4
+HEIGHT = 768//4
+if "--terminal" in sys.argv:
+    WIDTH = os.get_terminal_size().columns-1
+    HEIGHT = os.get_terminal_size().lines-4
+
+screen: list[list[tuple[str, float]]] = [[("#FFFFFF",0) for i in range(WIDTH)] for j in range(HEIGHT)]
+
+transform:list[float] = [0,0,0]
 
 def line_empty(line):
-    return all(item[0] == " " for item in line)
+    return all(item[0] == "#FFFFFF" for item in line)
 
 def clear_line(n=1):
 	LINE_UP = '\033[1A'
@@ -18,32 +26,53 @@ def clear_line(n=1):
 		print(LINE_UP, end=LINE_CLEAR)
 
 def clear_screen():
-    clear_line(HEIGHT+2)
+    if ("--terminal" in sys.argv):
+        clear_line(HEIGHT+2)
     for line in screen:
         if not line_empty(line):
-            line[:] = [(" ",1)]*WIDTH
+            line[:] = [("#FFFFFF",0)]*WIDTH
+
+colors:dict[str,str] = {
+    "#FF0000": "\033[41m \033[0m",
+    "#00FF00": "\033[42m \033[0m",
+    "#0000FF": "\033[44m \033[0m",
+    "#FFFFFF": " "
+}
 
 def print_screen():
-    for line in screen:
-        if line_empty(line):
-            print(" "*WIDTH+"|")
-        else:
-            print("".join(list(zip(*line))[0])+"|")
-    print("-"*WIDTH+"+")
+    myscreen = screen.copy()
+    if "--terminal" in sys.argv:
+        for line in myscreen:
+            for i,(color,z) in enumerate(line):
+                line[i] = (colors[color],z)
+            if line_empty(line):
+                print(" "*WIDTH+"|")
+            else:
+                print("".join(list(zip(*line))[0])+"|")
+        print("-"*WIDTH+"+")
+    else:
+        for y,line in enumerate(myscreen):
+            if not line_empty(line):
+                for x,(color,z) in enumerate(line):
+                    surf = pygame.Surface((SIZE,SIZE))
+
+                    surf.fill(color)
+
+                    SCREEN.blit(surf,(x*SIZE,y*SIZE))
 
 def clearmat():
     transform[:] = [0,0,0]
 
-def translate(x:int,y:int,z:int):
+def translate(x:float,y:float,z:float):
     transform[0] += x
     transform[1] += y
     transform[2] += z
 
-def test_cote(A:list[int],B:list[int],P:list[int]) -> int:
+def test_cote(A:list[float],B:list[float],P:list[float]) -> float:
     return ((P[0]-A[0])*(B[1]-A[1])-(P[1]-A[1])*(B[0]-A[0]))
 
-def barycentric_interpolation(p:list[int],p0:list[int],p1:list[int],p2:list[int],
-                              v0:int,v1:int,v2:int) -> float|None:
+def barycentric_interpolation(p:list[float],p0:list[float],p1:list[float],p2:list[float],
+                              v0:float,v1:float,v2:float) -> float|None:
     x,y = p
 
     x0,y0 = p0
@@ -61,9 +90,9 @@ def barycentric_interpolation(p:list[int],p0:list[int],p1:list[int],p2:list[int]
     w2 = 1-w0-w1
     return w0*v0+w1*v1+w2*v2
 
-def draw_triangle(pt0:list[int],
-           pt1:list[int],
-           pt2:list[int],
+def draw_triangle(pt0:list[float],
+           pt1:list[float],
+           pt2:list[float],
            char:str,dbl:bool=False):
     pt0,pt1,pt2 = pt0.copy(),pt1.copy(),pt2.copy()
     for i,item in enumerate(transform):
@@ -92,11 +121,11 @@ def draw_triangle(pt0:list[int],
     pt2[0] //= -pt2[2]
     pt2[1] //= -pt2[2]
 
-    minx = min(list(zip(pt0,pt1,pt2))[0])
-    miny = min(list(zip(pt0,pt1,pt2))[1])
+    minx = int(min(list(zip(pt0,pt1,pt2))[0]))
+    miny = int(min(list(zip(pt0,pt1,pt2))[1]))
 
-    maxx = max(list(zip(pt0,pt1,pt2))[0])
-    maxy = max(list(zip(pt0,pt1,pt2))[1])
+    maxx = int(max(list(zip(pt0,pt1,pt2))[0]))
+    maxy = int(max(list(zip(pt0,pt1,pt2))[1]))
 
     for y in range(miny,maxy+1):
         for x in range(minx,maxx+1):
@@ -115,37 +144,83 @@ def draw_triangle(pt0:list[int],
                 dx = int(x+WIDTH/2)
                 dy = int(y+HEIGHT/2)
 
-                if 0<=dx<WIDTH and 0<=dy<HEIGHT and (z<=screen[dy][dx][1] or screen[dy][dx][0] == " "):
+                if 0<=dx<WIDTH and 0<=dy<HEIGHT and (z<screen[dy][dx][1] or screen[dy][dx][1] == 0):
                     screen[dy][dx] = (char,z)
 
 def render():
     clear_screen()
+    draw_triangle([-WIDTH//2,0,2],[0,HEIGHT//2,2],[WIDTH//2,0,2],"#FF0000",True)
+    draw_triangle([0,0,1],[-WIDTH//2,0,2],[WIDTH//2,0,2],"#00FF00",True)
+    draw_triangle([0,0,1],[0,HEIGHT//2,2],[WIDTH//2,0,2],"#0000FF",True)
 
-    draw_triangle([-24,0,2],[0,20,2],[24,0,2],"x",True)
-    draw_triangle([0,0,1],[0,20,2],[24,0,2],"|",True)
-    draw_triangle([0,0,1],[-24,0,2],[24,0,2],"-",True)
-
+    # print(screen)
     print_screen()
 
 if __name__ == "__main__":
-    state = ""
+    if "--terminal" in sys.argv:
+        state = ""
 
-    rep = ""
-    while rep != "stop":
-        rep = input()
-        state = rep if rep else state
-        if state == "z":
-            translate(0,1,0)
-        elif state == "s":
-            translate(0,-1,0)
-        elif state == "q":
-            translate(1,0,0)
-        elif state == "d":
-            translate(-1,0,0)
-        elif state == "r":
-            translate(0,0,1)
-        elif state == "f":
-            translate(0,0,-1)
-        render()
-    # print(transform)
-    # print(screen)
+        rep = ""
+        while rep != "stop":
+            rep = input()
+            state = rep if rep else state
+            if state == "z":
+                translate(0,1,0)
+            elif state == "s":
+                translate(0,-1,0)
+            elif state == "q":
+                translate(1,0,0)
+            elif state == "d":
+                translate(-1,0,0)
+            elif state == "r":
+                translate(0,0,1)
+            elif state == "f":
+                translate(0,0,-1)
+            render()
+        # print(transform)
+        # print(screen)
+    else:
+        import pygame
+        pygame.init()
+
+        SIZE = 4
+
+        SCREEN = pygame.display.set_mode((WIDTH*SIZE,HEIGHT*SIZE))
+
+        clock = pygame.time.Clock()
+
+        last = 0
+
+        direction = [0,0,0]
+
+        while True:
+            for e in pygame.event.get():
+                if e.type == pygame.QUIT:
+                    pygame.quit()
+                    sys.exit()
+                if e.type == pygame.KEYDOWN:
+                    if e.key == pygame.K_z:
+                        direction = [0,1,0]
+                    elif e.key == pygame.K_s:
+                        direction = [0,-1,0]
+                    elif e.key == pygame.K_q:
+                        direction = [1,0,0]
+                    elif e.key == pygame.K_d:
+                        direction = [-1,0,0]
+                    elif e.key == pygame.K_r:
+                        direction = [0,0,1]
+                    elif e.key == pygame.K_f:
+                        direction = [0,0,-1]
+                elif e.type == pygame.KEYUP:
+                    direction = [0,0,0]
+
+            if pygame.time.get_ticks() - last > 50:
+                translate(*direction)
+                last = pygame.time.get_ticks()
+
+            SCREEN.fill("white")
+            render()
+
+            pygame.display.flip()
+
+            clock.tick(60)
